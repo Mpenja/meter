@@ -178,7 +178,7 @@ def accent_features(y):
     hop = SR // FPS
     onset = librosa.onset.onset_strength(y=y, sr=SR, hop_length=hop)
     bass = librosa.onset.onset_strength(y=y, sr=SR, hop_length=hop, fmax=250, n_mels=32)
-    chroma = librosa.feature.chroma_stft(y=y, sr=SR, hop_length=hop, n_fft=8192)
+    chroma = librosa.feature.chroma_stft(y=y, sr=SR, hop_length=hop, n_fft=8192, tuning=0.0)
     return onset, bass, chroma
 
 

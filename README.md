@@ -10,7 +10,8 @@ store, recordings never leave the device.
 |---|---|
 | Beat & downbeat networks (`js/downbeat.js`) | ✅ ported, matches Python |
 | Bar-counting model (`js/bars.js`) | ✅ ported, matches Python |
-| Feel, phrasing, tempo, key | in progress |
+| Feel, phrasing, tempo (`js/features.js`, `js/analysis.js`) | ✅ ported: same answers as Python on all 17 test songs |
+| Key (`js/key.js`) | ✅ ported, matches Python |
 | Phone app (GitHub Pages) | to do |
 
 ## Layout
