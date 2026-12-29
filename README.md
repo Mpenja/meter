@@ -24,6 +24,17 @@ If an answer is wrong, tap **Correct it**. **Export** packs your corrected
 recordings and answers into a .zip (`recordings/` with `labels.json`) that
 `python/test_meter.py recordings` can score directly.
 
+## Releasing an update
+
+Change the code, then set a new version and push to `main`:
+
+```
+python tools/release.py 1.2.0 "What changed, in one line"
+```
+
+Phones download the update in the background; **Settings → Check for
+updates** shows it, and **Restart to update** switches to it.
+
 ## Layout
 
 - `index.html`, `js/app.js` — the phone app; `js/worker.js` runs the analysis in the background

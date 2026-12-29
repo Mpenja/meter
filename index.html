@@ -111,12 +111,23 @@
   .tip[hidden] { display: none; }
   .danger { color: var(--bad); border-color: #4a2a24; }
   audio { width: 100%; margin-top: 14px; height: 36px; }
+  .hdr-right { display: flex; align-items: center; gap: 12px; }
+  .gear { position: relative; background: none; border: 1px solid var(--line); color: var(--dim); border-radius: 999px; padding: 5px 11px; font: 500 12px var(--sans); }
+  .gear i { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); }
+  .gear i[hidden] { display: none; }
+  .setrow { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--dim); }
+  .setrow b { color: var(--ink); font-weight: 600; text-align: right; }
+  .updmsg { margin: 12px 0 0 !important; min-height: 18px; color: var(--dim); font-size: 13px; line-height: 1.4; }
+  .btn[hidden] { display: none; }
 </style>
 </head>
 <body>
 <header>
   <h1>Meter<span>.</span></h1>
-  <div id="status" class="status">loading…</div>
+  <div class="hdr-right">
+    <div id="status" class="status">loading…</div>
+    <button id="settingsBtn" class="gear" aria-label="Settings">Settings<i id="updDot" hidden></i></button>
+  </div>
 </header>
 
 <div class="stage">
@@ -164,6 +175,17 @@
   <input class="field" id="song" placeholder="Song and artist (optional)" autocomplete="off">
   <div class="actions"><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="save">Save</button></div>
   <div class="actions"><button class="btn danger" id="del">Delete this recording</button></div>
+</div>
+
+<div class="sheet" id="settings">
+  <h3>Settings</h3>
+  <div class="setrow"><span>Version</span><b id="verText">–</b></div>
+  <div class="setrow"><span>Detector</span><b id="detText">loading…</b></div>
+  <div class="setrow"><span>Saved on this phone</span><b id="countText">–</b></div>
+  <div class="actions"><button class="btn primary" id="checkUpd">Check for updates</button></div>
+  <p class="updmsg" id="updMsg"></p>
+  <div class="actions"><button class="btn" id="restartUpd" hidden>Restart to update</button></div>
+  <div class="actions"><button class="btn" id="closeSettings">Done</button></div>
 </div>
 
 <script type="module" src="js/app.js"></script>

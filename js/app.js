@@ -5,11 +5,36 @@ import { saveListen, getListen, deleteListen, allListens, toWav } from "./store.
 import { makeZip } from "./zip.js";
 
 const $ = id => document.getElementById(id);
+const APP_VERSION = "1.1.0";
 const SR = 44100;
 const TIME_SIGNATURES = ["2/4", "4/4", "2/2", "3/4", "6/8", "12/8", "9/8", "5/4", "5/8", "7/4", "7/8"];
 
-// ---------------------------------------------------------------- offline cache
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// ---------------------------------------------------------------- offline cache & updates
+let swReg = null;
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    swReg = reg;
+    if (reg.waiting && navigator.serviceWorker.controller) updateReady(null);
+    reg.addEventListener("updatefound", () => watchInstall(reg.installing));
+  }).catch(() => {});
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (restartRequested && !reloading) { reloading = true; location.reload(); }
+  });
+}
+let restartRequested = false, latestInfo = null;
+function watchInstall(sw) {
+  if (!sw) return;
+  sw.addEventListener("statechange", () => {
+    if (sw.state === "installed" && navigator.serviceWorker.controller) updateReady(latestInfo);
+  });
+}
+function updateReady(info) {
+  $("updDot").hidden = false;
+  $("restartUpd").hidden = false;
+  $("updMsg").textContent = (info ? "Version " + info.version + " is ready" + (info.notes ? ": " + info.notes : ".") : "A new version is ready.")
+    + " Restart to start using it.";
+}
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 if (!standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) $("install").hidden = false;
 
@@ -21,7 +46,7 @@ const showErr = msg => { const e = $("error"); e.textContent = msg; e.hidden = !
 worker.onmessage = e => {
   const m = e.data;
   if (m.type === "loading") setStatus(false, "downloading detector… " + (m.bytes / 1e6).toFixed(1) + " MB");
-  else if (m.type === "ready") { ready = true; setStatus(true, "ready · works offline"); }
+  else if (m.type === "ready") { ready = true; setStatus(true, "ready · works offline"); $("detText").textContent = "ready · works offline"; }
   else if (m.type === "progress" && pending) pending.progress(m);
   else if (m.type === "result" && pending) { pending.resolve(m.result); pending = null; }
   else if (m.type === "error") {
@@ -106,7 +131,50 @@ $("listen").addEventListener("click", async () => {
     const id = new Date().toISOString().replace(/[:.]/g, "-");
     current = { id, time: new Date().toISOString(), result, wav, label: null };
     await saveListen(current);
-    show(current); loadHistory();
+    show(current); // ---------------------------------------------------------------- settings
+$("verText").textContent = APP_VERSION;
+async function openSettings() {
+  const n = (await allListens()).length;
+  $("countText").textContent = n + " recording" + (n === 1 ? "" : "s");
+  $("detText").textContent = ready ? "ready · works offline" : $("status").textContent;
+  $("scrim").classList.add("on"); $("settings").classList.add("on");
+}
+function closeSettings() { $("settings").classList.remove("on"); $("scrim").classList.remove("on"); }
+$("settingsBtn").onclick = openSettings; $("closeSettings").onclick = closeSettings;
+$("scrim").addEventListener("click", closeSettings);
+
+$("checkUpd").onclick = async () => {
+  const msg = $("updMsg"), btn = $("checkUpd");
+  btn.disabled = true; msg.textContent = "Checking…";
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    latestInfo = await r.json();
+    if (latestInfo.version === APP_VERSION) {
+      msg.textContent = "You're up to date (version " + APP_VERSION + ").";
+      return;
+    }
+    if (!swReg) {                                   // no offline cache: a reload gets the new files
+      msg.textContent = "Version " + latestInfo.version + " is available.";
+      $("restartUpd").hidden = false; return;
+    }
+    if (swReg.waiting) { updateReady(latestInfo); return; }
+    msg.textContent = "Downloading version " + latestInfo.version + "…";
+    await swReg.update();
+    if (swReg.waiting) updateReady(latestInfo);
+    else if (swReg.installing) watchInstall(swReg.installing);
+    else msg.textContent = "Version " + latestInfo.version + " is on the way; try again in a minute.";
+  } catch (e) {
+    msg.textContent = "Couldn't check for updates. Are you online?";
+  } finally { btn.disabled = false; }
+};
+$("restartUpd").onclick = () => {
+  restartRequested = true;
+  if (swReg && swReg.waiting) swReg.waiting.postMessage("skipWaiting");
+  else location.reload();
+};
+
+loadHistory();
   } catch (e) {
     if (e.name === "NotAllowedError") showErr("Microphone access was blocked. Allow it when asked (or in Settings › Safari › Microphone), then try again.");
     else showErr("Something went wrong: " + (e.message || e));
@@ -199,11 +267,97 @@ $("save").onclick = async () => {
   current.label = label; await saveListen(current); closeSheet();
   const n = (await allListens()).filter(i => i.label).length;
   $("saved").textContent = "Saved as " + labelText(label) + ". " + n + " labeled recording" + (n === 1 ? "" : "s") + " on this phone.";
-  loadHistory();
+  // ---------------------------------------------------------------- settings
+$("verText").textContent = APP_VERSION;
+async function openSettings() {
+  const n = (await allListens()).length;
+  $("countText").textContent = n + " recording" + (n === 1 ? "" : "s");
+  $("detText").textContent = ready ? "ready · works offline" : $("status").textContent;
+  $("scrim").classList.add("on"); $("settings").classList.add("on");
+}
+function closeSettings() { $("settings").classList.remove("on"); $("scrim").classList.remove("on"); }
+$("settingsBtn").onclick = openSettings; $("closeSettings").onclick = closeSettings;
+$("scrim").addEventListener("click", closeSettings);
+
+$("checkUpd").onclick = async () => {
+  const msg = $("updMsg"), btn = $("checkUpd");
+  btn.disabled = true; msg.textContent = "Checking…";
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    latestInfo = await r.json();
+    if (latestInfo.version === APP_VERSION) {
+      msg.textContent = "You're up to date (version " + APP_VERSION + ").";
+      return;
+    }
+    if (!swReg) {                                   // no offline cache: a reload gets the new files
+      msg.textContent = "Version " + latestInfo.version + " is available.";
+      $("restartUpd").hidden = false; return;
+    }
+    if (swReg.waiting) { updateReady(latestInfo); return; }
+    msg.textContent = "Downloading version " + latestInfo.version + "…";
+    await swReg.update();
+    if (swReg.waiting) updateReady(latestInfo);
+    else if (swReg.installing) watchInstall(swReg.installing);
+    else msg.textContent = "Version " + latestInfo.version + " is on the way; try again in a minute.";
+  } catch (e) {
+    msg.textContent = "Couldn't check for updates. Are you online?";
+  } finally { btn.disabled = false; }
+};
+$("restartUpd").onclick = () => {
+  restartRequested = true;
+  if (swReg && swReg.waiting) swReg.waiting.postMessage("skipWaiting");
+  else location.reload();
+};
+
+loadHistory();
 };
 $("del").onclick = async () => {
   if (!current || !confirm("Delete this recording and its result from your phone?")) return;
-  await deleteListen(current.id); current = null; closeSheet(); $("result").hidden = true; loadHistory();
+  await deleteListen(current.id); current = null; closeSheet(); $("result").hidden = true; // ---------------------------------------------------------------- settings
+$("verText").textContent = APP_VERSION;
+async function openSettings() {
+  const n = (await allListens()).length;
+  $("countText").textContent = n + " recording" + (n === 1 ? "" : "s");
+  $("detText").textContent = ready ? "ready · works offline" : $("status").textContent;
+  $("scrim").classList.add("on"); $("settings").classList.add("on");
+}
+function closeSettings() { $("settings").classList.remove("on"); $("scrim").classList.remove("on"); }
+$("settingsBtn").onclick = openSettings; $("closeSettings").onclick = closeSettings;
+$("scrim").addEventListener("click", closeSettings);
+
+$("checkUpd").onclick = async () => {
+  const msg = $("updMsg"), btn = $("checkUpd");
+  btn.disabled = true; msg.textContent = "Checking…";
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    latestInfo = await r.json();
+    if (latestInfo.version === APP_VERSION) {
+      msg.textContent = "You're up to date (version " + APP_VERSION + ").";
+      return;
+    }
+    if (!swReg) {                                   // no offline cache: a reload gets the new files
+      msg.textContent = "Version " + latestInfo.version + " is available.";
+      $("restartUpd").hidden = false; return;
+    }
+    if (swReg.waiting) { updateReady(latestInfo); return; }
+    msg.textContent = "Downloading version " + latestInfo.version + "…";
+    await swReg.update();
+    if (swReg.waiting) updateReady(latestInfo);
+    else if (swReg.installing) watchInstall(swReg.installing);
+    else msg.textContent = "Version " + latestInfo.version + " is on the way; try again in a minute.";
+  } catch (e) {
+    msg.textContent = "Couldn't check for updates. Are you online?";
+  } finally { btn.disabled = false; }
+};
+$("restartUpd").onclick = () => {
+  restartRequested = true;
+  if (swReg && swReg.waiting) swReg.waiting.postMessage("skipWaiting");
+  else location.reload();
+};
+
+loadHistory();
 };
 
 // ---------------------------------------------------------------- export
@@ -228,6 +382,49 @@ $("exportBtn").onclick = async () => {
   }
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = fname; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+};
+
+// ---------------------------------------------------------------- settings
+$("verText").textContent = APP_VERSION;
+async function openSettings() {
+  const n = (await allListens()).length;
+  $("countText").textContent = n + " recording" + (n === 1 ? "" : "s");
+  $("detText").textContent = ready ? "ready · works offline" : $("status").textContent;
+  $("scrim").classList.add("on"); $("settings").classList.add("on");
+}
+function closeSettings() { $("settings").classList.remove("on"); $("scrim").classList.remove("on"); }
+$("settingsBtn").onclick = openSettings; $("closeSettings").onclick = closeSettings;
+$("scrim").addEventListener("click", closeSettings);
+
+$("checkUpd").onclick = async () => {
+  const msg = $("updMsg"), btn = $("checkUpd");
+  btn.disabled = true; msg.textContent = "Checking…";
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    latestInfo = await r.json();
+    if (latestInfo.version === APP_VERSION) {
+      msg.textContent = "You're up to date (version " + APP_VERSION + ").";
+      return;
+    }
+    if (!swReg) {                                   // no offline cache: a reload gets the new files
+      msg.textContent = "Version " + latestInfo.version + " is available.";
+      $("restartUpd").hidden = false; return;
+    }
+    if (swReg.waiting) { updateReady(latestInfo); return; }
+    msg.textContent = "Downloading version " + latestInfo.version + "…";
+    await swReg.update();
+    if (swReg.waiting) updateReady(latestInfo);
+    else if (swReg.installing) watchInstall(swReg.installing);
+    else msg.textContent = "Version " + latestInfo.version + " is on the way; try again in a minute.";
+  } catch (e) {
+    msg.textContent = "Couldn't check for updates. Are you online?";
+  } finally { btn.disabled = false; }
+};
+$("restartUpd").onclick = () => {
+  restartRequested = true;
+  if (swReg && swReg.waiting) swReg.waiting.postMessage("skipWaiting");
+  else location.reload();
 };
 
 loadHistory();
